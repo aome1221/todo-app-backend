@@ -29,7 +29,6 @@ class CategoryORM(Base):
 class BookORM(Base):
     """Модель для таблицы книги в Базе Данных"""
     __tablename__ = "book"
-    # id уже есть в Base
     book: Mapped[str] = mapped_column(String, default="Еще не выбрана")
 
 # --- ЖИЗНЕННЫЙ ЦИКЛ (Создание таблиц при старте) ---
@@ -88,35 +87,34 @@ def create_task(payload: TaskCreateSchema, db: Session = Depends(get_db)):
     new_task = TaskORM(title=payload.title, completed=False)
     db.add(new_task)
     db.commit()
-    db.refresh(new_task) # Обновляем объект, чтобы получить сгенерированный id
+    db.refresh(new_task)
     return task_to_model(new_task)
 
 @app.patch("/tasks/{task_id}", response_model=TaskSchema)
-def update_task(task_id: str, payload: TaskUpdateSchema, db: Session = Depends(get_db)):
+def update_task(task_id: str, payload: TaskUpdateSchema, db: Session = Depends(get_db)) -> TaskSchema:
     """Обновить существующую задачу"""
-    task = db.get(TaskORM, task_id)
-    if task is None:
+    task_for_update = db.get(TaskORM, task_id)
+    if task_for_update is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Задача не найдена")
-
+        
     if payload.title is not None:
-        task.title = payload.title
+        task_for_update.title = payload.title
     if payload.completed is not None:
-        task.completed = payload.completed
-    
+        task_for_update.completed = payload.completed
+        
     db.commit()
-    db.refresh(task)
-    return task_to_model(task)
+    db.refresh(task_for_update)
+    return task_to_model(task_for_update)
 
 @app.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_task(task_id: str, db: Session = Depends(get_db)) -> None:
     """Удалить задачу"""
-    task = db.get(TaskORM, task_id)
-    if task is None:
+    task_for_delete = db.get(TaskORM, task_id)
+    if task_for_delete is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Задача не найдена")
 
-    db.delete(task)
+    db.delete(task_for_delete)
     db.commit()
-    # При 204 No Content тело ответа не возвращается
 
 # ==========================================
 # 2. КНИГА (Сохранение в БД)
@@ -171,8 +169,8 @@ def create_category(payload: CategoryCreate, db: Session = Depends(get_db)):
 
 @app.patch("/categories/{category_id}", response_model=CategorySchema)
 def update_category(category_id: str, payload: CategoryUpdate, db: Session = Depends(get_db)):
-    category = db.query(CategoryORM).filter(CategoryORM.id == category_id).first()
-    if not category:
+    category = db.get(CategoryORM, category_id)
+    if category is None:
         raise HTTPException(status_code=404, detail="Category not found")
     
     category.name = payload.name
@@ -180,12 +178,11 @@ def update_category(category_id: str, payload: CategoryUpdate, db: Session = Dep
     db.refresh(category)
     return category
 
-@app.delete("/categories/{category_id}")
+@app.delete("/categories/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_category(category_id: str, db: Session = Depends(get_db)):
-    category = db.query(CategoryORM).filter(CategoryORM.id == category_id).first()
-    if not category:
+    category = db.get(CategoryORM, category_id)
+    if category is None:
         raise HTTPException(status_code=404, detail="Category not found")
     
     db.delete(category)
     db.commit()
-    return {"message": "Категория успешно удалена"}
